@@ -102,6 +102,7 @@
 
 ## 使用方式
 
+- **安装**：使用仓库 `dist/` 目录下的插件安装包 `dist/xshell-sessions-<版本>-plugin.zip`（在 Qoder 中通过「扩展 → 插件 → 导入插件」导入，或本地安装）；发布到 Qoder 公开市场时上传 `dist/xshell-sessions-<版本>-marketplace.zip`。两个包内容一致，均直接以 `.qoder-plugin/plugin.json` 为顶层。
 - **对话中使用**：输入 `/xshell-sessions` 或直接说“列出我的 Xshell 会话”“连接 prod/web-01”“连接 web-01 看下磁盘使用情况”。Agent 会调用 MCP 工具并在对话中返回表格、连接结果或命令输出；会修改远程状态的操作会先与你确认命令。
 - **交互式面板**：点击左侧「更多 → Xshell 会话」打开全局面板；或在会话右侧栏点击「+ → 应用」选择「Xshell 会话管理」在对话旁打开。面板仿照 Xshell 的会话对话框：
   - 根目录「所有会话」列出子文件夹及散落的会话；双击文件夹或选中后点“打开”进入，文件夹内同样先列子文件夹再列会话；顶部面包屑点击可返回任意上级。
@@ -140,6 +141,7 @@
 - 使用 Node DOM 桩与模拟宿主验证页面逻辑，覆盖初始加载、自动扫描轮询与焦点/可见性触发、未变化时不重渲染、新增/更新/恢复/标记删除的变化汇总、自动扫描失败静默、手动刷新报错、“已删除”标注与不可连接、“清理已删除”按钮调用的清理流程、页面卸载后停止扫描，以及“文件夹 / 树形”切换与本地存储记忆、树形多级缩进与计数、箭头/双击/回车/按钮/方向键展开折叠、折叠后隐藏子项并清理选中、树形下搜索平铺结果、已删除会话在树形中的展示等场景。
 - 使用临时会话目录与临时缓存文件验证服务端缓存逻辑：新增/修改自动同步、删除后标注 `missing` 且重启（重新加载）后仍保留、手动清理只移除已删除记录、会话恢复后取消删除标注、对已删除会话发起连接返回 `SESSION_DELETED`、缓存文件内容不含任何密码/口令字段；会话目录读取不完整时跳过删除标注（代码保护，未构造不可读目录做端到端验证）。
 - 通过假 `Xshell.exe` 与合成会话验证启动参数（`-newwin`）、会话解析、登录方式判定、健康检查与错误码路径；真实 Xshell 客户端的连接与命令输出表现取决于用户本机环境，请在安装后以实际会话确认。
+- 发布包已构建到 `dist/`：`xshell-sessions-1.2.1-plugin.zip`（插件安装包）与 `xshell-sessions-1.2.1-marketplace.zip`（市场发布包），顶层直接包含 `.qoder-plugin/plugin.json`，单个约 58 KB（≤ 20 MB），不含 `.env`、凭据、缓存或临时文件。
 
 ## 致谢
 
@@ -159,14 +161,19 @@
 | `app.html` / `app.js` | 会话面板页面与逻辑（仅用 Node.js 内置模块，无第三方依赖、无构建步骤） |
 | `skills/xshell-sessions/SKILL.md` | Skill 说明 |
 | `README.md` | 使用、实现与发布说明 |
+| `dist/` | 构建产物：插件安装包 `xshell-sessions-<版本>-plugin.zip`、市场发布包 `xshell-sessions-<版本>-marketplace.zip` |
 
 - 语法检查：`npm run check`。
 - 本地调试：`npm start`（以 MCP stdio 方式启动服务）。
-- 打包分发：在仓库根目录执行（ZIP 根目录直接包含 `.qoder-plugin/plugin.json`，不包含压缩包本身）：
+- 构建发布包：在仓库根目录执行（ZIP 根目录直接包含 `.qoder-plugin/plugin.json`，不包含压缩包本身；两个包内容一致，分别用于本地导入安装与 Qoder 开放平台发布中心上传）：
 
   ```bash
-  tar -a -c -f ../xshell-sessions-<版本>.zip .qoder-plugin .mcp.json package.json server.mjs xshell-core.mjs app.html app.js skills README.md
+  mkdir -p dist
+  tar -a -c -f dist/xshell-sessions-<版本>-plugin.zip .qoder-plugin .mcp.json package.json server.mjs xshell-core.mjs app.html app.js skills README.md
+  tar -a -c -f dist/xshell-sessions-<版本>-marketplace.zip .qoder-plugin .mcp.json package.json server.mjs xshell-core.mjs app.html app.js skills README.md
   ```
+
+- 校验发布包：`tar -tf dist/xshell-sessions-<版本>-marketplace.zip` 确认顶层直接出现 `.qoder-plugin/plugin.json`、无外层多余目录，且不含 `.env`、凭据、缓存或临时文件；单个 ZIP 不超过 20 MB（发布中心限制）。`.gitignore` 通过 `!dist/*.zip` 保留 `dist/` 下的发布包，其余位置的 ZIP 仍被忽略。
 
 ## 来源
 
