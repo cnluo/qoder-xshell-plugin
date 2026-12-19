@@ -11,6 +11,7 @@ const viewTreeEl = document.querySelector("#view-tree")
 const subtitleEl = document.querySelector("#subtitle")
 const noticeEl = document.querySelector("#notice")
 const sourceEl = document.querySelector("#source")
+const cacheSourceEl = document.querySelector("#cache-source")
 const tableWrapEl = document.querySelector("#table-wrap")
 const sessionsTableEl = document.querySelector("#sessions-table")
 const rowsEl = document.querySelector("#rows")
@@ -613,7 +614,7 @@ function connectHost() {
     "ui/initialize",
     {
       protocolVersion: "2026-01-26",
-      appInfo: { name: "xshell-sessions", version: "1.2.0" },
+      appInfo: { name: "xshell-sessions", version: "1.2.1" },
       appCapabilities: { availableDisplayModes: ["fullscreen"] },
     },
     STARTUP_TIMEOUT_MS + 5000,
@@ -753,11 +754,16 @@ function render() {
 function updateSourceLine() {
   if (!snapshot) return
   if (snapshot.available) {
-    const scanned = lastScanAt ? ` · 最近扫描 ${formatClock(lastScanAt)}` : ""
-    const cached = snapshot.cachePath ? ` · 缓存：${snapshot.cachePath}` : ""
-    sourceEl.textContent = `数据来源：${snapshot.sessionsDir}${scanned}${cached}`
+    sourceEl.textContent = `数据来源：${snapshot.sessionsDir}`
+    if (snapshot.cachePath) {
+      cacheSourceEl.textContent = `缓存：${snapshot.cachePath}`
+      cacheSourceEl.hidden = false
+    } else {
+      cacheSourceEl.hidden = true
+    }
   } else {
     sourceEl.textContent = snapshot.reason || "未找到 Xshell 会话目录"
+    cacheSourceEl.hidden = true
   }
 }
 
@@ -854,8 +860,14 @@ function describeCounts(next) {
   return `共 ${next.total} 个已保存会话${missing ? `，已删除 ${missing} 个` : ""}`
 }
 
+function syncMessage(next) {
+  const time = lastScanAt ? formatClock(lastScanAt) : "--:--:--"
+  const missing = Number(next.missingCount) || 0
+  return `最近扫描 ${time}，已同步共 ${next.total} 个已保存会话${missing ? `，已删除 ${missing} 个` : ""}。`
+}
+
 function summarizeChanges(previous, next) {
-  if (!previous?.available || !next?.available) return describeCounts(next)
+  if (!previous?.available || !next?.available) return ""
   const before = new Map(previous.sessions.map(session => [session.id, session]))
   let added = 0
   let updated = 0
@@ -876,7 +888,7 @@ function summarizeChanges(previous, next) {
   if (updated) parts.push(`更新 ${updated} 个`)
   if (restored) parts.push(`恢复 ${restored} 个`)
   if (marked) parts.push(`标记删除 ${marked} 个`)
-  return parts.length ? `${parts.join("、")}，${describeCounts(next)}` : describeCounts(next)
+  return parts.join("、")
 }
 
 async function refresh({ auto = false } = {}) {
@@ -906,14 +918,21 @@ async function refresh({ auto = false } = {}) {
     lastScanAt = Date.now()
     if (auto && loaded && JSON.stringify(next) === lastSnapshotJson) {
       updateSourceLine()
+      if (next.available) report(syncMessage(next))
       return
     }
     const previous = snapshot
     applySnapshot(next)
     if (auto) {
-      report(next.available ? `已自动扫描：检测到会话变化（${summarizeChanges(previous, next)}）。` : "未找到 Xshell 会话目录。", !next.available)
+      if (next.available) {
+        const changes = summarizeChanges(previous, next)
+        const base = syncMessage(next)
+        report(changes ? `${base.slice(0, -1)}（检测到变化：${changes}）。` : base)
+      } else {
+        report("未找到 Xshell 会话目录。", true)
+      }
     } else {
-      report(next.available ? `已同步，${describeCounts(next)}。` : "未找到 Xshell 会话目录。", !next.available)
+      report(next.available ? syncMessage(next) : "未找到 Xshell 会话目录。", !next.available)
     }
   } catch (error) {
     if (closed) return
@@ -1163,7 +1182,7 @@ function receive(event) {
     if (next && typeof next.available === "boolean" && Array.isArray(next.sessions)) {
       lastScanAt = Date.now()
       applySnapshot(next)
-      report(next.available ? `已读取，共 ${next.total} 个已保存会话。` : "未找到 Xshell 会话目录。", !next.available)
+      report(next.available ? syncMessage(next) : "未找到 Xshell 会话目录。", !next.available)
     } else if (result?.isError) {
       const info = result?.structuredContent
       const text = textOf(result) || (info?.error ? `${info.error}${info.hint ? ` 处理建议：${info.hint}` : ""}` : "")
