@@ -130,7 +130,7 @@
 发布前已对插件包执行静态与逻辑检查：
 
 - `npm run check`（`node --check server.mjs / xshell-core.mjs / app.js`）语法检查通过。
-- `.qoder-plugin/plugin.json`、`.mcp.json`、`package.json` 均为合法 JSON；各文件版本号一致为 `1.1.0`。
+- `.qoder-plugin/plugin.json`、`.mcp.json`、`package.json` 均为合法 JSON；各文件版本号一致为 `1.1.1`。
 - Skill `SKILL.md` frontmatter 含 `name` 与 `description`，`name` 与目录名一致。
 - `app.js` 引用的 15 个元素 id 均存在于 `app.html`；页面资源内联脚本正常。
 - 插件目录不含凭据、用户配置文件、缓存、绝对本机路径或真实会话/主机信息。

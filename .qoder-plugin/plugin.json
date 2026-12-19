@@ -1,7 +1,7 @@
 {
   "name": "xshell-sessions",
   "displayName": "Xshell 会话管理",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "读取本机 Xshell 已保存的连接信息，在 Xshell 中发起连接并可按需自动执行远程命令；面板自动扫描会话并缓存到本地文件，新增/修改自动同步，已删除的会话标注后由用户手动清理，内置服务健康检查与异常处理建议。",
   "author": { "name": "Xshell Sessions" },
   "keywords": ["qoder-plugin", "xshell", "ssh", "sessions", "terminal", "mcp"]

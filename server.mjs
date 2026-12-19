@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { listSessions, openSession, runSessionCommand, healthCheck, pruneMissingSessions } from "./xshell-core.mjs"
 
-const VERSION = "1.1.0"
+const VERSION = "1.1.1"
 const resourceUri = "ui://xshell-sessions/workspace.html"
 
 const fallbackHtml = `<!doctype html>

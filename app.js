@@ -491,7 +491,7 @@ function connectHost() {
     "ui/initialize",
     {
       protocolVersion: "2026-01-26",
-      appInfo: { name: "xshell-sessions", version: "1.1.0" },
+      appInfo: { name: "xshell-sessions", version: "1.1.1" },
       appCapabilities: { availableDisplayModes: ["fullscreen"] },
     },
     STARTUP_TIMEOUT_MS + 5000,
