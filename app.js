@@ -6,6 +6,8 @@ const clearSearchEl = document.querySelector("#clear-search")
 const refreshEl = document.querySelector("#refresh")
 const pruneEl = document.querySelector("#prune")
 const countEl = document.querySelector("#count")
+const viewFolderEl = document.querySelector("#view-folder")
+const viewTreeEl = document.querySelector("#view-tree")
 const subtitleEl = document.querySelector("#subtitle")
 const noticeEl = document.querySelector("#notice")
 const sourceEl = document.querySelector("#source")
@@ -20,6 +22,10 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
   terminal:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 14.5H17"/></svg>',
+  chevronRight:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+  chevronDown:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>',
 }
 
 const pending = new Map()
@@ -43,11 +49,32 @@ let scanning = false
 let autoScanTimer = null
 let lastScanAt = null
 let lastSnapshotJson = ""
+const VIEW_STORAGE_KEY = "xshell-sessions:view-mode"
+let viewMode = readViewMode()
+const collapsedFolders = new Set()
 
 const REQUEST_TIMEOUT_MS = 15000
 const STARTUP_TIMEOUT_MS = 30000
 const DIAGNOSE_TIMEOUT_MS = 20000
 const AUTO_SCAN_INTERVAL_MS = 8000
+
+function readViewMode() {
+  try {
+    return window.localStorage?.getItem(VIEW_STORAGE_KEY) === "tree" ? "tree" : "folder"
+  } catch {
+    return "folder"
+  }
+}
+
+function saveViewMode(value) {
+  try {
+    window.localStorage?.setItem(VIEW_STORAGE_KEY, value)
+  } catch {
+    // 宿主禁用本地存储时仅在当前面板会话内生效
+  }
+}
+
+const treeActive = () => viewMode === "tree" && !query
 
 const send = message => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*")
 
@@ -207,10 +234,92 @@ function sessionsInFolder(currentFolder) {
   return snapshot.sessions.filter(session => (session.folder || "") === currentFolder)
 }
 
+function folderExpanded(path) {
+  return !collapsedFolders.has(path)
+}
+
+function buildTreeRows() {
+  const sessions = snapshot.sessions
+  const byFolder = new Map()
+  const folderPaths = new Set()
+  for (const session of sessions) {
+    const sessionFolder = session.folder || ""
+    if (!byFolder.has(sessionFolder)) byFolder.set(sessionFolder, [])
+    byFolder.get(sessionFolder).push(session)
+    if (!sessionFolder) continue
+    let acc = ""
+    for (const segment of sessionFolder.split("/")) {
+      acc = acc ? `${acc}/${segment}` : segment
+      folderPaths.add(acc)
+    }
+  }
+  const childPaths = prefix => {
+    const names = new Map()
+    const prefixWithSlash = prefix ? `${prefix}/` : ""
+    for (const path of folderPaths) {
+      if (prefix && !path.startsWith(prefixWithSlash)) continue
+      const rest = prefix ? path.slice(prefixWithSlash.length) : path
+      if (!rest) continue
+      const first = rest.split("/")[0]
+      names.set(first, prefix ? `${prefixWithSlash}${first}` : first)
+    }
+    return [...names.values()].sort((a, b) => a.split("/").pop().localeCompare(b.split("/").pop(), "zh-CN"))
+  }
+  const subtreeCount = prefix => {
+    const prefixWithSlash = `${prefix}/`
+    let count = 0
+    for (const session of sessions) {
+      const sessionFolder = session.folder || ""
+      if (sessionFolder === prefix || sessionFolder.startsWith(prefixWithSlash)) count++
+    }
+    return count
+  }
+  const rows = []
+  const walk = (prefix, depth) => {
+    for (const path of childPaths(prefix)) {
+      const expanded = folderExpanded(path)
+      rows.push({ kind: "folder", path, name: path.split("/").pop(), depth, count: subtreeCount(path), expanded })
+      if (!expanded) continue
+      walk(path, depth + 1)
+      for (const session of byFolder.get(path) || []) rows.push({ kind: "session", session, depth: depth + 1 })
+    }
+  }
+  walk("", 0)
+  for (const session of byFolder.get("") || []) rows.push({ kind: "session", session, depth: 0 })
+  return rows
+}
+
+function toggleFolder(path) {
+  if (collapsedFolders.has(path)) collapsedFolders.delete(path)
+  else collapsedFolders.add(path)
+  render()
+  const row = [...rowsEl.querySelectorAll('tr[data-kind="folder"]')].find(item => item.dataset.key === path)
+  row?.focus()
+}
+
+function setViewMode(mode) {
+  const next = mode === "tree" ? "tree" : "folder"
+  if (next === viewMode) return
+  viewMode = next
+  saveViewMode(next)
+  selected = null
+  render()
+  updateControls()
+  updateAction()
+}
+
 function renderBreadcrumb() {
   breadcrumbEl.replaceChildren()
   if (query) {
     breadcrumbEl.append(el("span", "crumb-static", "搜索结果（所有会话）"))
+    return
+  }
+  if (viewMode === "tree") {
+    breadcrumbEl.append(el("span", "crumb-static", "所有会话"))
+    breadcrumbEl.append(el("span", "crumb-sep", "›"))
+    const current = el("span", "crumb current", "树形视图")
+    current.setAttribute("aria-current", "location")
+    breadcrumbEl.append(current)
     return
   }
   const crumbs = [{ label: "所有会话", path: "" }]
@@ -236,7 +345,7 @@ function renderBreadcrumb() {
   })
 }
 
-function buildFolderRow(item) {
+function buildFolderRow(item, options = {}) {
   const row = el("tr")
   row.tabIndex = 0
   row.dataset.kind = "folder"
@@ -244,9 +353,21 @@ function buildFolderRow(item) {
   row.dataset.row = "true"
   const nameCell = el("td")
   const wrap = el("div", "name-wrap")
+  if (options.tree) {
+    row.dataset.depth = String(item.depth ?? 0)
+    row.setAttribute("aria-expanded", String(Boolean(item.expanded)))
+    wrap.style.paddingLeft = `${(item.depth ?? 0) * 20}px`
+    const toggle = el("span", "tree-toggle")
+    toggle.dataset.toggle = "folder"
+    toggle.dataset.key = item.path
+    toggle.setAttribute("aria-hidden", "true")
+    toggle.innerHTML = item.expanded ? ICONS.chevronDown : ICONS.chevronRight
+    wrap.append(toggle)
+  }
   wrap.append(iconSpan("folder"))
   wrap.append(el("span", "row-name", item.name))
   wrap.append(el("span", "pill", String(item.count)))
+  if (options.tree) row.title = item.path
   nameCell.append(wrap)
   row.append(nameCell)
   const kindCell = el("td", "muted", "文件夹")
@@ -255,7 +376,7 @@ function buildFolderRow(item) {
   return row
 }
 
-function buildSessionRow(session) {
+function buildSessionRow(session, depth = 0) {
   const row = el("tr", session.missing ? "missing" : "")
   row.tabIndex = 0
   row.dataset.kind = "session"
@@ -264,6 +385,7 @@ function buildSessionRow(session) {
   if (session.missing) row.dataset.missing = "true"
   const nameCell = el("td")
   const wrap = el("div", "name-wrap")
+  if (depth > 0) wrap.style.paddingLeft = `${depth * 20}px`
   wrap.append(iconSpan("terminal"))
   wrap.append(el("span", "row-name", query ? session.name : session.title))
   if (session.missing) {
@@ -491,7 +613,7 @@ function connectHost() {
     "ui/initialize",
     {
       protocolVersion: "2026-01-26",
-      appInfo: { name: "xshell-sessions", version: "1.1.1" },
+      appInfo: { name: "xshell-sessions", version: "1.2.0" },
       appCapabilities: { availableDisplayModes: ["fullscreen"] },
     },
     STARTUP_TIMEOUT_MS + 5000,
@@ -569,24 +691,30 @@ function renderBody() {
     placeholderEl.replaceChildren(buildEmpty("还没有已保存的会话", "在 Xshell 中新建并保存会话后会自动出现在列表中，也可点击“刷新”立即重新扫描。"))
     return
   }
-  let folderRows = []
-  let sessionRows = []
+  const isTree = viewMode === "tree" && !query
+  let entries = []
   if (query) {
-    sessionRows = visibleSessions()
-    countEl.textContent = `显示 ${sessionRows.length} / ${snapshot.total + missing} 个`
+    entries = visibleSessions().map(session => ({ kind: "session", session, depth: 0 }))
+    countEl.textContent = `显示 ${entries.length} / ${snapshot.total + missing} 个`
+  } else if (isTree) {
+    entries = buildTreeRows()
+    countEl.textContent = `共 ${snapshot.total} 个会话${missing ? ` · 已删除 ${missing}` : ""}`
   } else {
-    folderRows = childFolders(folder)
-    sessionRows = sessionsInFolder(folder)
+    entries = [
+      ...childFolders(folder).map(item => ({ kind: "folder", ...item, depth: 0, expanded: false })),
+      ...sessionsInFolder(folder).map(session => ({ kind: "session", session, depth: 0 })),
+    ]
     countEl.textContent = `共 ${snapshot.total} 个会话${missing ? ` · 已删除 ${missing}` : ""}`
   }
   if (selected) {
-    const stillThere =
+    const stillThere = entries.some(entry =>
       selected.type === "folder"
-        ? folderRows.some(item => item.path === selected.key)
-        : sessionRows.some(item => item.id === selected.key)
+        ? entry.kind === "folder" && entry.path === selected.key
+        : entry.kind === "session" && entry.session.id === selected.key,
+    )
     if (!stillThere) selected = null
   }
-  if (folderRows.length === 0 && sessionRows.length === 0) {
+  if (entries.length === 0) {
     rowsEl.replaceChildren()
     tableWrapEl.hidden = true
     placeholderEl.replaceChildren(
@@ -598,10 +726,20 @@ function renderBody() {
   }
   tableWrapEl.hidden = false
   placeholderEl.replaceChildren()
-  sessionsTableEl.setAttribute("aria-label", query ? `会话搜索结果，共 ${sessionRows.length} 个` : folder ? `会话列表 · ${folder}` : "会话列表")
+  const shownSessions = entries.filter(entry => entry.kind === "session").length
+  const label = query
+    ? `会话搜索结果，共 ${shownSessions} 个`
+    : isTree
+      ? `会话树形列表，共 ${shownSessions} 个会话`
+      : folder
+        ? `会话列表 · ${folder}`
+        : "会话列表"
+  sessionsTableEl.setAttribute("aria-label", label)
   rowsEl.replaceChildren()
-  for (const item of folderRows) rowsEl.append(buildFolderRow(item))
-  for (const session of sessionRows) rowsEl.append(buildSessionRow(session))
+  for (const entry of entries) {
+    if (entry.kind === "folder") rowsEl.append(buildFolderRow(entry, { tree: isTree }))
+    else rowsEl.append(buildSessionRow(entry.session, entry.depth))
+  }
   applySelectionToRows()
 }
 
@@ -668,6 +806,10 @@ function updateControls() {
   pruneEl.hidden = missing === 0
   pruneEl.textContent = missing ? `清理已删除 (${missing})` : "清理已删除"
   pruneEl.disabled = locked || busy || pruning || missing === 0
+  viewFolderEl.disabled = locked
+  viewTreeEl.disabled = locked
+  viewFolderEl.setAttribute("aria-pressed", String(viewMode === "folder"))
+  viewTreeEl.setAttribute("aria-pressed", String(viewMode === "tree"))
 }
 
 function updateAction() {
@@ -675,7 +817,7 @@ function updateAction() {
   const isFolder = selected?.type === "folder"
   const selectedSession = selected?.type === "session" ? snapshot?.sessions?.find(item => item.id === selected.key) : null
   const isMissing = Boolean(selectedSession?.missing)
-  let label = isFolder ? "打开" : isMissing ? "已删除" : "连接(C)"
+  let label = isFolder ? (treeActive() ? (folderExpanded(selected.key) ? "折叠" : "展开") : "打开") : isMissing ? "已删除" : "连接(C)"
   if (busy && launchingId) label = "正在打开…"
   const canRun =
     !locked &&
@@ -889,7 +1031,10 @@ async function connect(id) {
 function activateRow(kind, key) {
   if (closed || busy) return
   if (kind === "folder") {
-    enterFolder(key, true)
+    if (treeActive()) {
+      setSelection("folder", key)
+      toggleFolder(key)
+    } else enterFolder(key, true)
   } else if (kind === "session") {
     setSelection("session", key)
     const target = snapshot?.sessions?.find(item => item.id === key)
@@ -910,7 +1055,16 @@ function moveRowFocus(row, delta) {
 }
 
 function onRowsClick(event) {
-  const row = event.target instanceof Element ? event.target.closest("tr[data-kind]") : null
+  const target = event.target instanceof Element ? event.target : null
+  if (!target) return
+  const toggle = target.closest('[data-toggle="folder"]')
+  if (toggle) {
+    event.preventDefault()
+    setSelection("folder", toggle.dataset.key)
+    toggleFolder(toggle.dataset.key)
+    return
+  }
+  const row = target.closest("tr[data-kind]")
   if (row) setSelection(row.dataset.kind, row.dataset.key)
 }
 
@@ -931,6 +1085,18 @@ function onRowsKeydown(event) {
   } else if (event.key === "ArrowUp") {
     event.preventDefault()
     moveRowFocus(row, -1)
+  } else if (event.key === "ArrowRight" && row.dataset.kind === "folder" && treeActive()) {
+    event.preventDefault()
+    if (!folderExpanded(row.dataset.key)) {
+      setSelection("folder", row.dataset.key)
+      toggleFolder(row.dataset.key)
+    }
+  } else if (event.key === "ArrowLeft" && row.dataset.kind === "folder" && treeActive()) {
+    event.preventDefault()
+    if (folderExpanded(row.dataset.key)) {
+      setSelection("folder", row.dataset.key)
+      toggleFolder(row.dataset.key)
+    }
   }
 }
 
@@ -959,10 +1125,14 @@ function onSearchInput() {
 const onRefreshClick = () => void refresh()
 const onPruneClick = () => void pruneDeleted()
 const onClearSearchClick = () => clearSearch()
+const onViewFolderClick = () => setViewMode("folder")
+const onViewTreeClick = () => setViewMode("tree")
 const onActionClick = () => {
   if (!selected || busy || closed) return
-  if (selected.type === "folder") enterFolder(selected.key, true)
-  else {
+  if (selected.type === "folder") {
+    if (treeActive()) toggleFolder(selected.key)
+    else enterFolder(selected.key, true)
+  } else {
     const target = snapshot?.sessions?.find(item => item.id === selected.key)
     if (target?.missing) {
       report(`会话「${target.name}」已从 Xshell 中删除，仅保留在缓存中，无法连接；可点击“清理已删除”移除该记录。`)
@@ -1035,6 +1205,8 @@ function dispose() {
   clearSearchEl.removeEventListener("click", onClearSearchClick)
   refreshEl.removeEventListener("click", onRefreshClick)
   pruneEl.removeEventListener("click", onPruneClick)
+  viewFolderEl.removeEventListener("click", onViewFolderClick)
+  viewTreeEl.removeEventListener("click", onViewTreeClick)
   actionEl.removeEventListener("click", onActionClick)
   updateControls()
   updateAction()
@@ -1054,6 +1226,8 @@ searchEl.addEventListener("input", onSearchInput)
 clearSearchEl.addEventListener("click", onClearSearchClick)
 refreshEl.addEventListener("click", onRefreshClick)
 pruneEl.addEventListener("click", onPruneClick)
+viewFolderEl.addEventListener("click", onViewFolderClick)
+viewTreeEl.addEventListener("click", onViewTreeClick)
 actionEl.addEventListener("click", onActionClick)
 
 if (window.parent === window) {

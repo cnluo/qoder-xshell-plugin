@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { listSessions, openSession, runSessionCommand, healthCheck, pruneMissingSessions } from "./xshell-core.mjs"
 
-const VERSION = "1.1.1"
+const VERSION = "1.2.0"
 const resourceUri = "ui://xshell-sessions/workspace.html"
 
 const fallbackHtml = `<!doctype html>
@@ -110,7 +110,7 @@ const tools = [
   {
     name: "open_xshell_sessions",
     title: "Xshell会话",
-    description: "Open the Xshell session dialog panel: browse saved local sessions by folder, search, select a session, and connect or open it like Xshell's session dialog. While open, the panel rescans saved sessions automatically on a timer and when it regains focus; scan results are cached to a file, new or modified sessions are updated automatically, and sessions deleted from Xshell are marked as deleted until the user cleans them up manually.",
+    description: "Open the Xshell session dialog panel: browse saved local sessions by folder or in an expandable tree view (switchable, the choice is remembered), search, select a session, and connect or open it like Xshell's session dialog. While open, the panel rescans saved sessions automatically on a timer and when it regains focus; scan results are cached to a file, new or modified sessions are updated automatically, and sessions deleted from Xshell are marked as deleted until the user cleans them up manually.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
     _meta: {

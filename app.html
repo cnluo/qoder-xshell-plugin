@@ -54,6 +54,13 @@ h1 { margin:0; font-size:22px; font-weight:650; letter-spacing:-.2px; }
 #search::placeholder { color:var(--muted); opacity:.85; }
 #clear-search { min-height:36px; padding:6px 12px; font-size:13px; }
 .count { margin:0; font-size:13px; white-space:nowrap; }
+.view-switch { display:inline-flex; flex:none; gap:2px; padding:3px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.view-switch button { min-height:32px; padding:4px 12px; font-size:13px; border:none; border-radius:7px; background:transparent; color:var(--muted); }
+.view-switch button[aria-pressed="true"] { background:var(--tint); color:var(--accent); font-weight:650; }
+.view-switch button:hover:not(:disabled):not([aria-pressed="true"]) { background:var(--hover); color:var(--text); filter:none; }
+.tree-toggle { display:inline-flex; flex:none; align-items:center; justify-content:center; width:20px; height:20px; margin-left:-4px; border-radius:5px; color:var(--muted); cursor:pointer; }
+.tree-toggle:hover { background:var(--hover); color:var(--text); }
+.tree-toggle svg { width:15px; height:15px; }
 .notice { margin:0 0 12px; padding:10px 14px; font-size:13px; color:var(--warn-text); background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:10px; }
 .table-wrap { background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow-x:auto; box-shadow:var(--shadow); }
 .sessions { width:100%; border-collapse:collapse; font-size:14px; }
@@ -138,6 +145,10 @@ footer { display:flex; justify-content:space-between; gap:8px 16px; flex-wrap:wr
     <button id="clear-search" type="button" hidden>清除</button>
   </div>
   <p id="count" class="count muted" aria-live="polite"></p>
+  <div class="view-switch" role="group" aria-label="展示方式">
+    <button id="view-folder" type="button" aria-pressed="true" disabled title="按文件夹逐级浏览">文件夹</button>
+    <button id="view-tree" type="button" aria-pressed="false" disabled title="展开或折叠显示全部文件夹与会话">树形</button>
+  </div>
 </div>
 
 <p id="notice" class="notice" hidden>未检测到 Xshell 程序（Xshell.exe）：仍可浏览会话，但无法发起连接。可通过环境变量 <code>XSHELL_EXE</code> 指定其完整路径后刷新。</p>
@@ -166,7 +177,7 @@ footer { display:flex; justify-content:space-between; gap:8px 16px; flex-wrap:wr
 <div class="actionbar">
   <div class="bar-text">
     <p id="status" class="status" role="status" aria-live="polite">正在连接插件服务…</p>
-    <p class="hint muted">选中会话后点击“连接”，或双击 / 回车直接打开；在“所有会话”中双击文件夹可进入。已从 Xshell 删除的会话会标注“已删除”，点击“清理已删除”可移除其缓存记录。</p>
+    <p class="hint muted">选中会话后点击“连接”，或双击 / 回车直接打开；可在工具栏切换“文件夹 / 树形”展示：文件夹方式双击文件夹进入，树形方式点击箭头或双击文件夹展开/折叠。已从 Xshell 删除的会话会标注“已删除”，点击“清理已删除”可移除其缓存记录。</p>
   </div>
   <button id="action" class="primary" type="button" disabled>连接(C)</button>
 </div>
